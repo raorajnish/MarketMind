@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1240px; height: 1754px; }
+  body {
+    background: #FAFAF8;
+    color: #141414;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    position: relative;
+  }
+  body::before {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background:
+      radial-gradient(900px 500px at 50% -80px, rgba(74,107,82,0.07), transparent 60%),
+      radial-gradient(700px 500px at 85% 60%, rgba(74,107,82,0.04), transparent 60%);
+  }
+  .wrap { position: relative; padding: 64px 88px 56px; display: flex; flex-direction: column; height: 100%; }
+  .wrap > * { flex-shrink: 0; }
+
+  .eyebrow {
+    display: inline-block; align-self: flex-start;
+    font-size: 21px; letter-spacing: 0.32em; text-transform: uppercase;
+    color: #4A6B52; border: 1px solid rgba(74,107,82,0.35);
+    padding: 12px 26px; border-radius: 999px; margin-bottom: 32px;
+    background: rgba(255,255,255,0.6);
+  }
+  h1 {
+    font-size: 100px; line-height: 1; letter-spacing: -0.035em; font-weight: 700;
+    white-space: nowrap; color: #141414;
+  }
+  h1 .thin { font-weight: 300; color: #4c4f4c; }
+  .tagline {
+    margin-top: 22px; font-size: 40px; letter-spacing: -0.015em; color: #4A6B52; font-weight: 500;
+  }
+  .sub {
+    margin-top: 14px; font-size: 25px; line-height: 1.5; color: #5b5e5b; max-width: 950px; letter-spacing: -0.01em;
+  }
+
+  .arch {
+    margin-top: 36px; border-radius: 30px;
+    border: 1px solid rgba(0,0,0,0.08);
+    box-shadow: 0 30px 70px rgba(60,70,60,0.18), inset 0 1px 0 rgba(255,255,255,0.7);
+    background: #fff; padding: 16px 10px 8px;
+  }
+  .arch svg { display: block; width: 100%; height: auto; }
+  .arch-cap {
+    text-align: center; font-size: 18px; color: #8a8d8a; letter-spacing: 0.01em;
+    padding: 6px 30px 12px; line-height: 1.5;
+  }
+  .arch-cap b { color: #4A6B52; font-weight: 600; }
+
+  .stats {
+    margin-top: 40px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 26px;
+  }
+  .stat {
+    background: #ffffff;
+    border: 1px solid rgba(0,0,0,0.08);
+    border-radius: 22px; padding: 24px 26px;
+    box-shadow: 0 10px 30px rgba(60,70,60,0.08), inset 0 1px 0 rgba(255,255,255,0.9);
+  }
+  .stat .n { font-size: 46px; font-weight: 700; letter-spacing: -0.03em; color: #4A6B52; }
+  .stat .t { margin-top: 8px; font-size: 23px; font-weight: 600; letter-spacing: -0.01em; color: #141414; }
+  .stat .d { margin-top: 8px; font-size: 18px; line-height: 1.45; color: #5b5e5b; }
+
+  .pipe-label {
+    margin-top: 40px; font-size: 20px; letter-spacing: 0.3em; text-transform: uppercase; color: #8a8d8a;
+  }
+  .pipe-label .cue { color: #4A6B52; letter-spacing: 0.1em; }
+  .pipeline {
+    margin-top: 18px;
+    background: #ffffff; border: 1px solid rgba(0,0,0,0.08);
+    border-radius: 22px; padding: 24px 26px;
+    box-shadow: 0 10px 30px rgba(60,70,60,0.08);
+    display: flex; flex-direction: column; gap: 14px;
+  }
+  .pipe-row { display: flex; align-items: stretch; }
+  .pipe-row .node { flex: 1; min-width: 0; text-align: center; }
+  .node .chip {
+    display: inline-block; font-size: 19px; font-weight: 600; letter-spacing: -0.01em;
+    background: rgba(74,107,82,0.08); border: 1px solid rgba(74,107,82,0.28);
+    color: #33473a; border-radius: 12px; padding: 12px 10px; width: 100%;
+    white-space: nowrap;
+  }
+  .node.det .chip { background: rgba(0,0,0,0.03); border-color: rgba(0,0,0,0.14); color: #2b2d2b; }
+  .node .role { margin-top: 8px; font-size: 15px; letter-spacing: 0.14em; text-transform: uppercase; color: #8a8d8a; }
+  .arrow { align-self: center; color: #b9bcb9; font-size: 24px; padding: 0 8px; flex: 0 0 auto; }
+
+  .footer {
+    margin-top: auto; padding-top: 32px;
+    display: flex; align-items: center; justify-content: space-between;
+    border-top: 1px solid rgba(0,0,0,0.08);
+  }
+  .badges { display: flex; gap: 14px; }
+  .badge {
+    font-size: 20px; font-weight: 600; letter-spacing: 0.04em;
+    border: 1px solid rgba(0,0,0,0.12); border-radius: 999px;
+    padding: 12px 24px; color: #3c3f3c; background: #ffffff;
+    box-shadow: 0 4px 14px rgba(60,70,60,0.06);
+  }
+  .demo-note { font-size: 20px; color: #8a8d8a; letter-spacing: 0.02em; text-align: right; line-height: 1.6; }
+  .demo-note b { color: #4A6B52; font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <span class="eyebrow">Autonomous Marketing Intelligence</span>
+  <h1>Campaign <span class="thin">Engine</span></h1>
+  <div class="tagline">One brief. Eight agents. A full campaign.</div>
+  <div class="sub">A LangGraph-orchestrated multi-agent system that turns a single product brief into a complete, culturally localized marketing campaign — judged, scored and delivered in the open.</div>
+
+  <div class="arch">
+  <svg viewBox="0 0 1064 470" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Campaign Engine architecture diagram"
+       font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Inter, Roboto, Helvetica, Arial, sans-serif">
+    <defs>
+      <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+        <path d="M 0 1 L 9 5 L 0 9 z" fill="#4A6B52"/>
+      </marker>
+    </defs>
+
+    <!-- entry node -->
+    <rect x="10" y="205" width="130" height="60" rx="14" fill="#4A6B52"/>
+    <text x="75" y="230" text-anchor="middle" font-size="16" font-weight="700" fill="#ffffff">Product</text>
+    <text x="75" y="250" text-anchor="middle" font-size="16" font-weight="700" fill="#ffffff">Brief</text>
+    <line x1="142" y1="235" x2="169" y2="235" stroke="#4A6B52" stroke-width="2.5" marker-end="url(#arr)"/>
+
+    <!-- orchestrator container -->
+    <rect x="175" y="10" width="700" height="450" rx="20" fill="#ffffff" stroke="#4A6B52" stroke-opacity="0.35" stroke-width="1.5"/>
+    <text x="197" y="40" font-size="15" font-weight="700" letter-spacing="2.5" fill="#4A6B52">LANGGRAPH ORCHESTRATOR</text>
+
+    <!-- stage labels -->
+    <g font-size="13" font-weight="700" letter-spacing="2" fill="#9a9d9a" text-anchor="middle">
+      <text x="245.8" y="64">INTEL</text>
+      <text x="357.5" y="64">CREATE</text>
+      <text x="469.2" y="64">OPTIMIZE</text>
+      <text x="580.8" y="64">JUDGE</text>
+      <text x="692.5" y="64">LOCALIZE</text>
+      <text x="804.2" y="64">DELIVER</text>
+    </g>
+
+    <!-- fan-in flow arrows -->
+    <g stroke="#4A6B52" stroke-width="2" marker-end="url(#arr)" opacity="0.7">
+      <line x1="299" y1="224" x2="409" y2="260"/>
+      <line x1="299" y1="296" x2="409" y2="260"/>
+      <line x1="411" y1="188" x2="521" y2="260"/>
+      <line x1="411" y1="260" x2="521" y2="260"/>
+      <line x1="411" y1="332" x2="521" y2="260"/>
+      <line x1="523" y1="224" x2="633" y2="260"/>
+      <line x1="523" y1="296" x2="633" y2="260"/>
+      <line x1="634" y1="260" x2="744" y2="260"/>
+      <line x1="746" y1="260" x2="856" y2="260"/>
+    </g>
+
+    <!-- agent nodes -->
+    <g text-anchor="middle">
+      <!-- Intel -->
+      <rect x="193.8" y="195" width="104" height="58" rx="12" fill="#ffffff" stroke="#d9dcd9" stroke-width="1.5"/>
+      <text x="245.8" y="229" font-size="14" font-weight="700" fill="#1c1e1c">Market Intel</text>
+      <rect x="193.8" y="267" width="104" height="58" rx="12" fill="#ffffff" stroke="#d9dcd9" stroke-width="1.5"/>
+      <text x="245.8" y="290" font-size="14" font-weight="700" fill="#1c1e1c">Brand</text>
+      <text x="245.8" y="308" font-size="14" font-weight="700" fill="#1c1e1c">Architect</text>
+      <!-- Create -->
+      <rect x="305.5" y="159" width="104" height="58" rx="12" fill="#ffffff" stroke="#d9dcd9" stroke-width="1.5"/>
+      <text x="357.5" y="182" font-size="14" font-weight="700" fill="#1c1e1c">Video</text>
+      <text x="357.5" y="200" font-size="14" font-weight="700" fill="#1c1e1c">Director</text>
+      <rect x="305.5" y="231" width="104" height="58" rx="12" fill="#ffffff" stroke="#d9dcd9" stroke-width="1.5"/>
+      <text x="357.5" y="254" font-size="14" font-weight="700" fill="#1c1e1c">Social</text>
+      <text x="357.5" y="272" font-size="14" font-weight="700" fill="#1c1e1c">Copywriter</text>
+      <rect x="305.5" y="303" width="104" height="58" rx="12" fill="#ffffff" stroke="#d9dcd9" stroke-width="1.5"/>
+      <text x="357.5" y="326" font-size="14" font-weight="700" fill="#1c1e1c">SEO</text>
+      <text x="357.5" y="344" font-size="14" font-weight="700" fill="#1c1e1c">Strategist</text>
+      <!-- Optimize (deterministic) -->
+      <rect x="417.2" y="195" width="104" height="58" rx="12" fill="#f2f4f2" stroke="#a9aca9" stroke-width="1.5"/>
+      <text x="469.2" y="218" font-size="12.5" font-weight="700" fill="#1c1e1c">Keyword Graph</text>
+      <text x="469.2" y="236" font-size="11" font-weight="600" fill="#6a6d6a">&#8709; zero-LLM</text>
+      <rect x="417.2" y="267" width="104" height="58" rx="12" fill="#f2f4f2" stroke="#a9aca9" stroke-width="1.5"/>
+      <text x="469.2" y="290" font-size="14" font-weight="700" fill="#1c1e1c">Timing</text>
+      <text x="469.2" y="308" font-size="14" font-weight="700" fill="#1c1e1c">Optimizer &#8709;</text>
+      <!-- Judge -->
+      <rect x="528.8" y="231" width="104" height="58" rx="12" fill="#eef3ee" stroke="#4A6B52" stroke-width="2"/>
+      <text x="580.8" y="254" font-size="14" font-weight="700" fill="#1c1e1c">Critic</text>
+      <text x="580.8" y="272" font-size="11" font-weight="600" fill="#6a6d6a">AI judge</text>
+      <!-- Localize -->
+      <rect x="640.5" y="231" width="104" height="58" rx="12" fill="#ffffff" stroke="#d9dcd9" stroke-width="1.5"/>
+      <text x="692.5" y="265" font-size="14" font-weight="700" fill="#1c1e1c">Localization</text>
+      <!-- Deliver -->
+      <rect x="752.2" y="231" width="104" height="58" rx="12" fill="#ffffff" stroke="#d9dcd9" stroke-width="1.5"/>
+      <text x="804.2" y="265" font-size="14" font-weight="700" fill="#1c1e1c">Account Mgr</text>
+    </g>
+
+    <!-- revise loop: Critic back to Create -->
+    <path d="M 580.8 291 C 580.8 400, 469 406, 469 380" fill="none" stroke="#4A6B52" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#arr)"/>
+    <text x="560" y="424" text-anchor="middle" font-size="13" font-style="italic" font-weight="600" fill="#4A6B52">revise</text>
+
+    <!-- exit to output -->
+    <line x1="877" y1="235" x2="886" y2="235" stroke="#4A6B52" stroke-width="2.5" marker-end="url(#arr)"/>
+    <rect x="890" y="165" width="166" height="140" rx="14" fill="#4A6B52"/>
+    <text x="973" y="193" text-anchor="middle" font-size="17" font-weight="700" fill="#ffffff">Localized</text>
+    <text x="973" y="214" text-anchor="middle" font-size="17" font-weight="700" fill="#ffffff">Campaign</text>
+    <text x="973" y="236" text-anchor="middle" font-size="14" font-weight="600" fill="#ffffff" opacity="0.85">IN + US</text>
+    <g text-anchor="middle" font-size="11" font-weight="600" fill="#ffffff">
+      <rect x="902" y="248" width="68" height="22" rx="11" fill="#ffffff" opacity="0.18"/>
+      <rect x="976" y="248" width="68" height="22" rx="11" fill="#ffffff" opacity="0.18"/>
+      <rect x="902" y="274" width="68" height="22" rx="11" fill="#ffffff" opacity="0.18"/>
+      <rect x="976" y="274" width="68" height="22" rx="11" fill="#ffffff" opacity="0.18"/>
+      <text x="936" y="263">video</text>
+      <text x="1010" y="263">social</text>
+      <text x="936" y="289">SEO</text>
+      <text x="1010" y="289">WhatsApp</text>
+    </g>
+  </svg>
+  <div class="arch-cap">One brief flows through <b>ten specialized nodes</b> — the <b>Critic</b> scores every asset and can send work back for revision; all events stream live to Mission Control.</div>
+  </div>
+
+  <div class="stats">
+    <div class="stat">
+      <div class="n">10</div>
+      <div class="t">AI Agents</div>
+      <div class="d">Specialists from market intel to delivery, coordinated on a shared blackboard</div>
+    </div>
+    <div class="stat">
+      <div class="n">IN + US</div>
+      <div class="t">Localization</div>
+      <div class="d">Creative culturally adapted per region — not just translated</div>
+    </div>
+    <div class="stat">
+      <div class="n">2</div>
+      <div class="t">Zero-LLM Engines</div>
+      <div class="d">PageRank keyword graph &amp; timing optimizer — pure math, zero tokens, fully auditable</div>
+    </div>
+    <div class="stat">
+      <div class="n">Live</div>
+      <div class="t">Mission Control</div>
+      <div class="d">Watch every agent think, act and get critiqued in real time</div>
+    </div>
+  </div>
+
+  <div class="pipe-label">The Pipeline <span class="cue">↓</span></div>
+  <div class="pipeline">
+    <div class="pipe-row">
+      <div class="node"><span class="chip">Market Intel</span><div class="role">Intel</div></div><div class="arrow">›</div>
+      <div class="node"><span class="chip">Brand Architect</span><div class="role">Intel</div></div><div class="arrow">›</div>
+      <div class="node"><span class="chip">Video Director</span><div class="role">Create</div></div><div class="arrow">›</div>
+      <div class="node"><span class="chip">Social Copywriter</span><div class="role">Create</div></div><div class="arrow">›</div>
+      <div class="node"><span class="chip">SEO Strategist</span><div class="role">Create</div></div>
+    </div>
+    <div class="pipe-row">
+      <div class="node det"><span class="chip">Keyword Graph ∅</span><div class="role">Optimize</div></div><div class="arrow">›</div>
+      <div class="node det"><span class="chip">Timing Optimizer ∅</span><div class="role">Optimize</div></div><div class="arrow">›</div>
+      <div class="node"><span class="chip">Critic</span><div class="role">Judge</div></div><div class="arrow">›</div>
+      <div class="node"><span class="chip">Localization</span><div class="role">Localize</div></div><div class="arrow">›</div>
+      <div class="node"><span class="chip">Account Mgr</span><div class="role">Deliver</div></div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <div class="badges">
+      <span class="badge">LangGraph</span>
+      <span class="badge">FastAPI</span>
+      <span class="badge">React</span>
+      <span class="badge">Groq</span>
+      <span class="badge">OpenAI</span>
+      <span class="badge">Gemini</span>
+    </div>
+    <div class="demo-note">Live demo: <b>VedaGlow</b> ayurvedic face oil<br>1 brief → 18 assets · India + US</div>
+  </div>
+</div>
+</body>
+</html>

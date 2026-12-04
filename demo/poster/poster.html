@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 1240px; height: 1754px; }
+  body {
+    background: #060807;
+    color: #f4f4f5;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    position: relative;
+  }
+  body::before {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background:
+      radial-gradient(900px 500px at 50% -80px, rgba(139,168,149,0.10), transparent 60%),
+      radial-gradient(700px 500px at 85% 60%, rgba(139,168,149,0.05), transparent 60%);
+  }
+  .wrap { position: relative; padding: 64px 88px 56px; display: flex; flex-direction: column; height: 100%; }
+  .wrap > * { flex-shrink: 0; }
+
+  .eyebrow {
+    display: inline-block; align-self: flex-start;
+    font-size: 21px; letter-spacing: 0.32em; text-transform: uppercase;
+    color: #8BA895; border: 1px solid rgba(139,168,149,0.35);
+    padding: 12px 26px; border-radius: 999px; margin-bottom: 32px;
+  }
+  h1 {
+    font-size: 120px; line-height: 0.98; letter-spacing: -0.035em; font-weight: 700;
+  }
+  h1 .thin { font-weight: 300; color: #d4d4d8; }
+  .tagline {
+    margin-top: 22px; font-size: 40px; letter-spacing: -0.015em; color: #8BA895; font-weight: 500;
+  }
+  .sub {
+    margin-top: 14px; font-size: 25px; line-height: 1.5; color: #a1a1aa; max-width: 950px; letter-spacing: -0.01em;
+  }
+
+  .hero {
+    margin-top: 40px; border-radius: 30px; overflow: hidden;
+    flex: 1 1 auto; min-height: 300px;
+    border: 1px solid rgba(255,255,255,0.10);
+    box-shadow: 0 30px 90px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.08);
+    position: relative;
+  }
+  .hero img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .hero::after {
+    content: ""; position: absolute; inset: 0;
+    background: linear-gradient(180deg, transparent 55%, rgba(6,8,7,0.55) 100%);
+  }
+
+  .stats {
+    margin-top: 40px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 26px;
+  }
+  .stat {
+    background: rgba(255,255,255,0.03);
+    border: 1px solid rgba(255,255,255,0.09);
+    border-radius: 22px; padding: 24px 26px;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.06);
+  }
+  .stat .n { font-size: 46px; font-weight: 700; letter-spacing: -0.03em; color: #8BA895; }
+  .stat .t { margin-top: 8px; font-size: 23px; font-weight: 600; letter-spacing: -0.01em; }
+  .stat .d { margin-top: 8px; font-size: 18px; line-height: 1.45; color: #a1a1aa; }
+
+  .pipe-label {
+    margin-top: 40px; font-size: 20px; letter-spacing: 0.3em; text-transform: uppercase; color: #71717a;
+  }
+  .pipe-label .cue { color: #8BA895; letter-spacing: 0.1em; }
+  .pipeline {
+    margin-top: 18px;
+    background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.09);
+    border-radius: 22px; padding: 24px 26px;
+    display: flex; flex-direction: column; gap: 14px;
+  }
+  .pipe-row { display: flex; align-items: stretch; }
+  .pipe-row .node { flex: 1; min-width: 0; text-align: center; }
+  .node .chip {
+    display: inline-block; font-size: 19px; font-weight: 600; letter-spacing: -0.01em;
+    background: rgba(139,168,149,0.10); border: 1px solid rgba(139,168,149,0.30);
+    color: #d7e2da; border-radius: 12px; padding: 12px 10px; width: 100%;
+    white-space: nowrap;
+  }
+  .node.det .chip { background: rgba(255,255,255,0.04); border-color: rgba(255,255,255,0.14); color: #e4e4e7; }
+  .node .role { margin-top: 8px; font-size: 15px; letter-spacing: 0.14em; text-transform: uppercase; color: #71717a; }
+  .arrow { align-self: center; color: #3f3f46; font-size: 24px; padding: 0 8px; flex: 0 0 auto; }
+
+  .footer {
+    margin-top: auto; padding-top: 32px;
+    display: flex; align-items: center; justify-content: space-between;
+    border-top: 1px solid rgba(255,255,255,0.08);
+  }
+  .badges { display: flex; gap: 14px; }
+  .badge {
+    font-size: 20px; font-weight: 600; letter-spacing: 0.04em;
+    border: 1px solid rgba(255,255,255,0.14); border-radius: 999px;
+    padding: 12px 24px; color: #d4d4d8; background: rgba(255,255,255,0.03);
+  }
+  .demo-note { font-size: 20px; color: #71717a; letter-spacing: 0.02em; text-align: right; line-height: 1.6; }
+  .demo-note b { color: #8BA895; font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <span class="eyebrow">Autonomous Marketing Intelligence</span>
+  <h1>Campaign<br><span class="thin">Engine</span></h1>
+  <div class="tagline">One brief. Eight agents. A full campaign.</div>
+  <div class="sub">A LangGraph-orchestrated multi-agent system that turns a single product brief into a complete, culturally localized marketing campaign — judged, scored and delivered in the open.</div>
+
+  <div class="hero"><img src="hero.webp" alt=""></div>
+
+  <div class="stats">
+    <div class="stat">
+      <div class="n">10</div>
+      <div class="t">AI Agents</div>
+      <div class="d">Specialists from market intel to delivery, coordinated on a shared blackboard</div>
+    </div>
+    <div class="stat">
+      <div class="n">IN + US</div>
+      <div class="t">Localization</div>
+      <div class="d">Creative culturally adapted per region — not just translated</div>
+    </div>
+    <div class="stat">
+      <div class="n">0 LLM</div>
+      <div class="t">Deterministic Engines</div>
+      <div class="d">PageRank keyword graph &amp; timing optimizer — zero tokens, fully auditable</div>
+    </div>
+    <div class="stat">
+      <div class="n">Live</div>
+      <div class="t">Mission Control</div>
+      <div class="d">Watch every agent think, act and get critiqued in real time</div>
+    </div>
+  </div>
+
+  <div class="pipe-label">The Pipeline <span class="cue">↓</span></div>
+  <div class="pipeline">
+    <div class="pipe-row">
+      <div class="node"><span class="chip">Market Intel</span><div class="role">Intel</div></div><div class="arrow">›</div>
+      <div class="node"><span class="chip">Brand Architect</span><div class="role">Intel</div></div><div class="arrow">›</div>
+      <div class="node"><span class="chip">Video Director</span><div class="role">Create</div></div><div class="arrow">›</div>
+      <div class="node"><span class="chip">Social Copywriter</span><div class="role">Create</div></div><div class="arrow">›</div>
+      <div class="node"><span class="chip">SEO Strategist</span><div class="role">Create</div></div>
+    </div>
+    <div class="pipe-row">
+      <div class="node det"><span class="chip">Keyword Graph ∅</span><div class="role">Optimize</div></div><div class="arrow">›</div>
+      <div class="node det"><span class="chip">Timing Optimizer ∅</span><div class="role">Optimize</div></div><div class="arrow">›</div>
+      <div class="node"><span class="chip">Critic</span><div class="role">Judge</div></div><div class="arrow">›</div>
+      <div class="node"><span class="chip">Localization</span><div class="role">Localize</div></div><div class="arrow">›</div>
+      <div class="node"><span class="chip">Account Mgr</span><div class="role">Deliver</div></div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <div class="badges">
+      <span class="badge">LangGraph</span>
+      <span class="badge">FastAPI</span>
+      <span class="badge">React</span>
+      <span class="badge">Groq</span>
+      <span class="badge">OpenAI</span>
+      <span class="badge">Gemini</span>
+    </div>
+    <div class="demo-note">Live demo: <b>VedaGlow</b> ayurvedic face oil<br>1 brief → 18 assets · India + US</div>
+  </div>
+</div>
+</body>
+</html>

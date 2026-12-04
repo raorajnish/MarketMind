@@ -1,0 +1,194 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color-scheme: light;
+  --page-background: #fafafa;
+  --page-foreground: #18181b;
+}
+
+:root.dark {
+  color-scheme: dark;
+  --page-background: #09090b;
+  --page-foreground: #f4f4f5;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body:has(.run-history[open]) { overflow: hidden; }
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background-color: var(--page-background);
+  color: var(--page-foreground);
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter',
+    ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: -0.01em;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+@keyframes thinking-dot {
+  0%, 60%, 100% {
+    transform: translateY(0);
+    opacity: 0.45;
+  }
+  30% {
+    transform: translateY(-3px);
+    opacity: 1;
+  }
+}
+
+.thinking-dot {
+  animation: thinking-dot 1.2s ease-in-out infinite;
+}
+
+/* Ambient aurora — atmosphere, not decoration. Desaturated teal/slate at
+   <10% opacity on dark; untouched indigo/peach on the approved light theme.
+   Painted behind all content via body::before. */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(640px 420px at 10% 6%, rgb(64 110 96 / 0.07), transparent 70%),
+    radial-gradient(720px 480px at 90% 14%, rgb(80 95 120 / 0.06), transparent 70%),
+    radial-gradient(900px 620px at 50% 112%, rgb(64 110 96 / 0.04), transparent 70%);
+}
+html:not(.dark) body::before {
+  background:
+    radial-gradient(640px 420px at 10% 6%, rgb(99 102 241 / 0.1), transparent 70%),
+    radial-gradient(720px 480px at 90% 14%, rgb(251 146 60 / 0.09), transparent 70%),
+    radial-gradient(900px 620px at 50% 112%, rgb(99 102 241 / 0.05), transparent 70%);
+}
+
+/* Apple HIG typography: system stack first, tight headings, tabular stats */
+h1,
+h2,
+h3 {
+  letter-spacing: -0.025em;
+}
+
+/* Slim, theme-aware scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(161 161 170 / 0.4) transparent;
+}
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+*::-webkit-scrollbar-thumb {
+  background: rgb(161 161 170 / 0.35);
+  border-radius: 8px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* WhatsApp chat wallpaper dots */
+.wa-wallpaper {
+  background-color: #0b141a;
+  background-image: radial-gradient(rgb(255 255 255 / 0.06) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+/* Subtle grid backdrop for dark hero */
+.hero-grid {
+  background-image:
+    linear-gradient(var(--hero-grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--hero-grid-line) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: radial-gradient(ellipse 90% 70% at 50% 30%, black 30%, transparent 75%);
+}
+
+:root { --hero-grid-line: rgb(49 46 129 / 0.08); }
+.dark { --hero-grid-line: rgb(255 255 255 / 0.035); }
+
+.theme-wipe::view-transition-old(root),
+.theme-wipe::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+.theme-wipe::view-transition-group(root) { animation: none; }
+.theme-wipe::view-transition-old(root) { z-index: 1; }
+.theme-wipe::view-transition-new(root) {
+  z-index: 2;
+  animation: theme-reveal 500ms ease-out both;
+}
+
+@keyframes theme-reveal {
+  from { clip-path: circle(0 at var(--theme-wipe-x) var(--theme-wipe-y)); }
+  to { clip-path: circle(var(--theme-wipe-radius) at var(--theme-wipe-x) var(--theme-wipe-y)); }
+}
+
+/* Live pulse dot */
+@keyframes ping-soft {
+  0% { transform: scale(1); opacity: 0.9; }
+  80%, 100% { transform: scale(2.4); opacity: 0; }
+}
+.animate-ping-soft {
+  animation: ping-soft 1.6s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+/* Calm sequential glow for hero preview nodes (Apple HIG: subtle, desaturated) */
+@keyframes node-glow {
+  0%, 100% { border-color: rgba(255, 255, 255, 0.08); box-shadow: 0 0 0 0 rgba(139, 168, 149, 0); }
+  50% { border-color: rgba(139, 168, 149, 0.4); box-shadow: 0 0 14px 0 rgba(139, 168, 149, 0.22); }
+}
+.animate-node-glow {
+  animation: node-glow 3.6s ease-in-out infinite;
+}
+
+/* Gentle float for hero stat chips */
+@keyframes float-soft {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+.animate-float-soft {
+  animation: float-soft 6s ease-in-out infinite;
+}
+
+/* Campaign assistant slide-in panel: transform + opacity, ~250ms ease-out */
+.chat-panel {
+  transition: transform 250ms ease-out, opacity 250ms ease-out;
+  will-change: transform, opacity;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .animate-node-glow, .animate-float-soft, .animate-ping-soft { animation: none; }
+  .chat-panel { transition: none; }
+  /* SMIL can't be paused via CSS — hide the animated shimmer sweep; the
+     sage active fill + outline remain as the "working" indicator. */
+  .node-active-shimmer { display: none; }
+  /* Run toasts appear instantly and hold until dismissed. */
+  .toast-in { animation: none; }
+  .toast-progress { animation: none !important; transform: scaleX(1); }
+}
+
+/* Run-completion toast: gentle rise-in + 6s auto-dismiss progress bar. */
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(12px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+.toast-in { animation: toast-in 250ms ease-out; }
+
+@keyframes toast-progress {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+.toast-progress { animation-name: toast-progress; animation-timing-function: linear; animation-fill-mode: forwards; }

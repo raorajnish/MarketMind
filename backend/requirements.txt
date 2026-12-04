@@ -1,0 +1,27 @@
+# MarketMind AI backend — pinned dependencies.
+-c constraints.txt
+# Core API + persistence (used by api/, db/, observability/)
+fastapi==0.142.2
+# FastAPI 0.142.2 uses the pre-1.46 OpenTelemetry logging API.
+opentelemetry-api==1.45.3
+cryptography==51.0.1  # hosted vault encryption
+uvicorn==0.54.0
+pydantic==2.13.5
+python-multipart==0.0.20  # multipart form parsing (reference image upload)
+# Deterministic engines (deterministic/)
+networkx==3.7
+numpy==2.5.3
+scipy==1.18.1          # required by networkx 3.7 pagerank
+pandas==2.3.3          # available for weight-table work in timing optimizer
+# HTTP client (tests, future live market-intel calls)
+httpx==0.28.1
+# Agent orchestration (used by the agents/graph agent: agents/, orchestrator/)
+langgraph==1.2.12
+# Optional supported alternatives (not imported by current code)
+sse-starlette==3.5.0   # alt SSE implementation; current code uses manual SSE
+aiosqlite==0.22.1       # alt async sqlite; current code uses sqlite3+lock
+# Tests
+pytest==9.1.1
+# PDF brand-deck export (reports/pdf.py) — pure python, no heavy stack
+fpdf2==2.8.9
+Pillow==13.0.0
