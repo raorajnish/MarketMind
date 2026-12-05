@@ -28,9 +28,11 @@ function VerdictBadge({ v }: { v: Critique['verdict'] }) {
 export default function CritiqueMatrix({
   critiques,
   assets,
+  onApprove,
 }: {
   critiques: Critique[];
   assets: Asset[];
+  onApprove?: (assetId: string) => void;
 }) {
   const rows = useMemo(() => {
     const latest = new Map<string, Critique>();
@@ -88,8 +90,17 @@ export default function CritiqueMatrix({
                       v{critique.version}{asset?.region ? ' · ' + asset.region : ''}
                     </span>
                   </div>
-                  <span className="shrink-0">
+                  <span className="flex shrink-0 items-center gap-1.5">
                     <VerdictBadge v={critique.verdict} />
+                    {onApprove && asset?.status !== 'approved' && (
+                      <button
+                        type="button"
+                        onClick={() => onApprove(critique.asset_id)}
+                        className="rounded-md border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 transition-colors hover:bg-emerald-500/20 dark:text-emerald-300"
+                      >
+                        Approve
+                      </button>
+                    )}
                   </span>
                 </div>
                 <dl className="grid grid-cols-5 gap-1 text-center md:w-[300px] md:shrink-0 lg:w-[360px] lg:gap-2">

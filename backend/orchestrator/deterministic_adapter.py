@@ -46,10 +46,12 @@ async def timing_optimizer_node(state, emit):
     await agent_action(emit, "Scoring platform × daypart weights", demo=demo)
     assets = latest_assets(state)
     await agent_action(emit, "Assigning 30-day slots per region", demo=demo)
-    grid = build_timing_grid(assets, ["IN", "US"], (state.brief or {}).get("launch_window", ""))
+    raw_regions = (state.brief or {}).get("regions")
+    regions = [str(r).strip().upper() for r in raw_regions if str(r).strip()] if isinstance(raw_regions, list) and raw_regions else ["IN", "US"]
+    grid = build_timing_grid(assets, regions, (state.brief or {}).get("launch_window", ""))
     updates = {"timing_grid": grid}
     meta = {
-        "output_summary": f"30-day grid: {len(grid)} slots across IN/US [{DET_SOURCE}]",
+        "output_summary": f"30-day grid: {len(grid)} slots across {'/'.join(regions)} [{DET_SOURCE}]",
         "latency_ms": 0,
         "artifacts": [{"kind": "timing_grid", "id": f"grid_{state.run_id}"}],
     }

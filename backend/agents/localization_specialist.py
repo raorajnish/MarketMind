@@ -32,7 +32,31 @@ _REGION_ALIASES = {
     "US": "US",
     "USA": "US",
     "UNITED STATES": "US",
+    "UK": "UK",
+    "GB": "UK",
+    "UNITED KINGDOM": "UK",
+    "EU": "EU",
+    "EUROPE": "EU",
+    "MEA": "MEA",
+    "MIDDLE EAST": "MEA",
+    "APAC": "APAC",
+    "CA": "CA",
+    "CANADA": "CA",
+    "AU": "AU",
+    "AUSTRALIA": "AU",
 }
+
+
+def _target_regions(brief: dict | None) -> list[str]:
+    raw = (brief or {}).get("regions")
+    if not isinstance(raw, list) or not raw:
+        return list(REGIONS)
+    out: list[str] = []
+    for item in raw:
+        code = _REGION_ALIASES.get(str(item or "").strip().upper()) or str(item or "").strip().upper()[:4]
+        if code and code not in out:
+            out.append(code)
+    return out or list(REGIONS)
 
 NOTES = {
     ("instagram_post", "IN"): [
@@ -113,19 +137,38 @@ def _demo_variant(asset: dict, region: str) -> dict:
             beats = list(content.get("vo_beats", []))
             beats.append("Diwali gifting beat: 'Gift the ritual.'")
             content["vo_beats"] = beats
-    else:  # US
+    else:  # US, UK, EU, MEA, etc.
         if atype == "instagram_post":
-            content["text"] = text + "\n\n🍂 Your holiday-season skin rescue."
+            content["text"] = text + (
+                "\n\n🍂 Your holiday-season skin rescue."
+                if region == "US"
+                else f"\n\n✨ Tailored for {region} audiences."
+            )
         elif atype == "linkedin_post":
-            content["text"] = text + "\n\nUS launch timed for holiday gifting."
+            content["text"] = text + (
+                "\n\nUS launch timed for holiday gifting."
+                if region == "US"
+                else f"\n\nNow launching across {region}."
+            )
         elif atype == "whatsapp_notification":
-            content["text"] = text + " — now shipping across the US."
+            content["text"] = (
+                text + " — now shipping across the US."
+                if region == "US"
+                else text + f" — available in {region}."
+            )
         elif atype == "blog_article":
             content["body"] = content.get("body", "") + (
-                "\n\n*US note: think 'appearance of fine lines' — winter-skin rescue framing for Nov–Dec.*")
+                "\n\n*US note: think 'appearance of fine lines' — winter-skin rescue framing for Nov–Dec.*"
+                if region == "US"
+                else f"\n\n*Regional note ({region}): adapted for local seasonal context and compliance.*"
+            )
         elif atype == "video_concept":
             beats = list(content.get("vo_beats", []))
-            beats.append("Holiday radiance beat: 'Glow, gifted.'")
+            beats.append(
+                "Holiday radiance beat: 'Glow, gifted.'"
+                if region == "US"
+                else f"{region} regional beat: tailored local framing."
+            )
             content["vo_beats"] = beats
     return {
         "source_asset_id": asset["id"],
@@ -143,9 +186,10 @@ async def node(state, emit):
     if not ctx["assets"]:
         return {}, {"output_summary": "No approved assets to localize", "latency_ms": 0}
 
+    target_regions = _target_regions(getattr(state, "brief", None))
     _ver, tpl = load_prompt(NODE)
     # Keep large articles out of shared batches so each response can fit
-    # two full regional variants without crowding out smaller assets.
+    # full regional variants without crowding out smaller assets.
     short = [asset for asset in ctx["assets"] if len(json.dumps(asset["content"])) <= 1200]
     long = [asset for asset in ctx["assets"] if len(json.dumps(asset["content"])) > 1200]
     batches = [ctx["assets"]] if demo else (
@@ -154,13 +198,13 @@ async def node(state, emit):
 
     variants = {}
     calls = []
-    pending = [(batch, REGIONS) for batch in batches]
+    pending = [(batch, list(target_regions)) for batch in batches]
     while pending:
         batch, regions = pending.pop(0)
         sources = {asset["id"]: asset for asset in batch}
         inputs = [{"id": a["id"], "type": a["type"], "content": a["content"]} for a in batch]
         system = render(tpl, {"BRAND_JSON": ctx["brand"], "ASSETS_JSON": inputs})
-        canned = json.dumps({"variants": [_demo_variant(a, r) for a in batch for r in REGIONS]}) if demo else None
+        canned = json.dumps({"variants": [_demo_variant(a, r) for a in batch for r in target_regions]}) if demo else None
         try:
             edit_note = (ctx.get("brand") and (getattr(state, "brief", None) or {}).get("requested_edit")) or ""
             edit_clause = f" Apply this edit instruction: {edit_note}." if edit_note else ""
@@ -232,17 +276,17 @@ async def node(state, emit):
                 content=merged, status="approved", origin_agent=NODE,
                 region=region, source_asset_id=source_id,
             ).model_dump()
-        if not demo and regions == REGIONS:
+        if not demo and list(regions) == target_regions:
             missing = [(asset, region) for asset in batch for region in regions
                        if (asset["id"], region) not in variants]
             if missing:
                 await agent_action(emit, f"Retrying {len(missing)} missing variants individually")
-                pending.extend(([asset], (region,)) for asset, region in missing)
+                pending.extend(([asset], [region]) for asset, region in missing)
 
     if not variants:
         await agent_action(emit, "Provider returned no usable variants — applying rule-based regional re-alignment", demo=demo)
         for asset in ctx["assets"]:
-            for region in REGIONS:
+            for region in target_regions:
                 dv = _demo_variant(asset, region)
                 variants[(asset["id"], region)] = Asset(
                     id=f"{asset['id']}_{region.lower()}", type=asset["type"], version=1,
@@ -250,10 +294,10 @@ async def node(state, emit):
                     region=region, source_asset_id=asset["id"],
                 ).model_dump()
     assets = list(variants.values())
-    expected = len(ctx["assets"]) * len(REGIONS)
+    expected = len(ctx["assets"]) * len(target_regions)
     meta = {
         "latency_ms": sum(info["latency_ms"] for info in calls),
-        "output_summary": f"{len(assets)}/{expected} localized variants across India and the US",
+        "output_summary": f"{len(assets)}/{expected} localized variants across {', '.join(target_regions)}",
         "artifacts": [{"kind": "asset", "id": asset["id"]} for asset in assets],
     }
     if calls and calls[0]["mode"] == "live":

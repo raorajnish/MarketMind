@@ -20,6 +20,7 @@ export interface Brief {
   tone_hints: string;
   launch_window: string; // ISO date string
   video_duration: number; // 5 | 10 | 15 seconds -> 1 | 2 | 3 scenes
+  regions?: string[]; // target market codes, e.g. ['IN', 'US']
   reference_image_url?: string; // optional pasted product image URL
   reference_image_ref?: string; // upload token from POST /api/uploads/reference
   company_profile?: CompanyProfile | null;
@@ -132,8 +133,22 @@ export interface ChatResponse {
   reply: string;
   action_taken: 'answered' | 'routed';
   agent?: string;
+  agents?: string[];
   instruction?: string;
   events?: RunEvent[];
+}
+
+export interface PersistedChatMessage {
+  id: number;
+  run_id: string;
+  role: 'user' | 'assistant';
+  text: string;
+  meta?: {
+    routedTo?: string;
+    agents?: string[];
+    events?: RunEvent[];
+  };
+  ts: string;
 }
 
 export interface AgentProviderSettings extends ProviderSettings {

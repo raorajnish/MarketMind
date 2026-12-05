@@ -62,6 +62,57 @@ export default function PublishingCalendar({
   const control = 'rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs text-zinc-800 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100';
   const arrow = `${control} min-w-8 text-base leading-none hover:border-indigo-400 disabled:cursor-default disabled:opacity-40`;
 
+  const visibleRows = rows.filter(
+    (row) => (!channel || row.platform === channel) && (!market || row.region === market),
+  );
+
+  function downloadFile(filename: string, content: string, mime: string) {
+    const url = URL.createObjectURL(new Blob([content], { type: mime }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+  }
+
+  function exportCsv() {
+    const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const header = ['date', 'region', 'platform', 'slot', 'asset_id', 'rationale'].join(',');
+    const lines = visibleRows.map((r) =>
+      [r.date, r.region, r.platform, r.slot, r.asset_id, r.rationale].map(esc).join(','),
+    );
+    downloadFile('publishing-calendar.csv', [header, ...lines].join('\n'), 'text/csv;charset=utf-8');
+  }
+
+  function exportIcs() {
+    const slotHour: Record<string, string> = { morning: '090000', afternoon: '130000', evening: '180000' };
+    const events = visibleRows.map((r, i) => {
+      const d = (r.date || '').replace(/-/g, '');
+      const hhmmss = slotHour[(r.slot || '').toLowerCase()] ?? '100000';
+      const summary = `${r.platform} (${r.region}): ${r.asset_id}`.replace(/[,;\\]/g, ' ');
+      const desc = String(r.rationale || '').replace(/[\r\n]+/g, ' ').replace(/[,;\\]/g, ' ');
+      return [
+        'BEGIN:VEVENT',
+        `UID:mmai-${d}-${i}@marketmind.ai`,
+        `DTSTART:${d}T${hhmmss}`,
+        `DTEND:${d}T${hhmmss}`,
+        `SUMMARY:${summary}`,
+        `DESCRIPTION:${desc}`,
+        'END:VEVENT',
+      ].join('\r\n');
+    });
+    const ics = [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//MarketMind AI//Campaign Calendar//EN',
+      ...events,
+      'END:VCALENDAR',
+    ].join('\r\n');
+    downloadFile('publishing-calendar.ics', ics, 'text/calendar;charset=utf-8');
+  }
+
   return (
     <div className="min-w-0 overflow-hidden rounded-2xl border border-zinc-200 bg-white text-zinc-900 shadow-sm dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-100">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 p-3 sm:p-4 dark:border-zinc-800">
@@ -78,6 +129,8 @@ export default function PublishingCalendar({
             <option value="">All markets</option>
             {markets.map((region) => <option key={region}>{region}</option>)}
           </select>}
+          <button type="button" onClick={exportCsv} className={`${control} hover:border-indigo-400`}>Export CSV</button>
+          <button type="button" onClick={exportIcs} className={`${control} hover:border-indigo-400`}>Export .ics</button>
           <button type="button" className={arrow} aria-label="Previous month" disabled={month === first} onClick={() => setMonth(monthAfter(month, -1))}>‹</button>
           <button type="button" className={arrow} aria-label="Next month" disabled={month === last} onClick={() => setMonth(monthAfter(month, 1))}>›</button>
         </div>

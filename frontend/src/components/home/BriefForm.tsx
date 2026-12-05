@@ -114,6 +114,7 @@ export default function BriefForm() {
     tone_hints: '',
     launch_window: defaultLaunchWindow(),
     video_duration: 15,
+    regions: ['IN', 'US'],
   });
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -265,6 +266,44 @@ export default function BriefForm() {
                     <option value={10}>10 seconds</option>
                     <option value={15}>15 seconds</option>
                   </select>
+                </div>
+              </div>
+              <div>
+                <span className={labelClass}>Target markets</span>
+                <div className="mt-1 flex flex-wrap gap-1.5">
+                  {[
+                    { code: 'IN', name: 'India' },
+                    { code: 'US', name: 'United States' },
+                    { code: 'UK', name: 'United Kingdom' },
+                    { code: 'EU', name: 'Europe' },
+                    { code: 'MEA', name: 'Middle East & Africa' },
+                    { code: 'APAC', name: 'APAC' },
+                  ].map((r) => {
+                    const selected = (form.regions ?? ['IN', 'US']).includes(r.code);
+                    return (
+                      <button
+                        key={r.code}
+                        type="button"
+                        onClick={() =>
+                          setForm((current) => {
+                            const cur = current.regions ?? ['IN', 'US'];
+                            if (selected && cur.length <= 1) return current;
+                            return {
+                              ...current,
+                              regions: selected ? cur.filter((x) => x !== r.code) : [...cur, r.code],
+                            };
+                          })
+                        }
+                        className={`rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+                          selected
+                            ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-800 dark:text-emerald-300'
+                            : 'border-zinc-200 text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800'
+                        }`}
+                      >
+                        {r.code} · {r.name}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
               <div>

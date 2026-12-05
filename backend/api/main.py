@@ -84,6 +84,7 @@ class BriefIn(BaseModel):
     tone_hints: str = Field(default="", max_length=1000)
     launch_window: str = Field(default="", max_length=20)
     video_duration: int = Field(default=15, ge=5, le=15)  # 5|10|15s -> 1|2|3 scenes
+    regions: list[str] | None = None
     reference_image_url: str = Field(default="", max_length=2000)  # optional pasted URL
     reference_image_ref: str = Field(default="", max_length=64)  # upload token from /api/uploads/reference
 
@@ -811,14 +812,32 @@ async def test_settings(req: SettingsTest):
         return {"ok": False, "error": str(exc)}
     provider = cfg["provider"]
     if provider in ("huggingface", "agnes"):
-        # Media-only providers: a chat ping would 404. The real test is a run.
-        labels = {"huggingface": "Hugging Face", "agnes": "Agnes AI"}
-        kinds = {"huggingface": "an image provider",
-                 "agnes": "an image/video provider"}
-        return {"ok": False,
-                "error": f"{labels[provider]} is {kinds[provider]} — no chat "
-                         "endpoint to ping. Save the key, then run a campaign: "
-                         "the Visual Designer will render through it."}
+        api_key = (cfg.get("api_key") or "").strip()
+        if not api_key:
+            return {"ok": False, "error": f"No API key configured for {provider}."}
+        t0 = time.perf_counter()
+        try:
+            async with httpx.AsyncClient(timeout=15) as client:
+                if provider == "huggingface":
+                    r = await client.get(
+                        "https://huggingface.co/api/whoami-v2",
+                        headers={"Authorization": f"Bearer {api_key}"},
+                    )
+                    ok = r.status_code == 200
+                    detail = r.json().get("name", "Hugging Face") if ok else f"HTTP {r.status_code}"
+                else:
+                    r = await client.get(
+                        "https://apihub.agnes-ai.com/v1/models",
+                        headers={"Authorization": f"Bearer {api_key}"},
+                    )
+                    ok = r.status_code < 400
+                    detail = "Agnes AI" if ok else f"HTTP {r.status_code}"
+            latency_ms = round((time.perf_counter() - t0) * 1000)
+            if ok:
+                return {"ok": True, "latency_ms": latency_ms, "model": detail}
+            return {"ok": False, "error": f"{provider} rejected the key ({detail})"}
+        except Exception as exc:  # noqa: BLE001
+            return {"ok": False, "error": f"{provider} check failed: {type(exc).__name__}"}
     model = req.model or cfg.get("model") or "gpt-4o"
     key = cfg.get("api_key") or ""
     if not key:
@@ -959,15 +978,32 @@ _CHAT_FALLBACK_ANSWER = (
 
 def _rule_based_route(message: str) -> dict:
     low = message.lower()
+    matched: list[str] = []
     for keywords, agent in _CHAT_ROUTE_RULES:
-        if any(k in low for k in keywords):
-            return {
-                "action": "route",
-                "agent": agent,
-                "instruction": message,
-                "reply": f"Routing to the {agent} to handle: "
-                         f"'{message[:120]}'…",
-            }
+        if any(k in low for k in keywords) and agent not in matched:
+            if agent == "social_copywriter" and "visual_designer" in matched and not any(
+                w in low for w in ("rewrite", "caption", "copy", "post", "whatsapp", "message", "text")
+            ):
+                continue
+            matched.append(agent)
+    has_conj = any(sep in low for sep in (" and ", " then ", ","))
+    if len(matched) > 1 and has_conj:
+        steps = [{"agent": a, "instruction": message} for a in matched[:4]]
+        return {
+            "action": "route",
+            "steps": steps,
+            "agent": matched[0],
+            "instruction": message,
+            "reply": f"Running {len(steps)} agents ({', '.join(matched[:4])}) for: '{message[:100]}'…",
+        }
+    if matched:
+        agent = matched[0]
+        return {
+            "action": "route",
+            "agent": agent,
+            "instruction": message,
+            "reply": f"Routing to the {agent} to handle: '{message[:120]}'…",
+        }
     return {"action": "answer", "reply": _CHAT_FALLBACK_ANSWER}
 
 
@@ -1177,42 +1213,97 @@ async def _decide_chat_action(body: ChatIn) -> tuple[str, dict, dict]:
     return run_id, snapshot, decision
 
 
+def _extract_chat_steps(decision: dict, fallback_message: str) -> list[dict]:
+    raw_steps = decision.get("steps")
+    steps: list[dict] = []
+    if isinstance(raw_steps, list):
+        for s in raw_steps:
+            if isinstance(s, dict) and s.get("agent") in AGENT_NAMES:
+                wanted = s.get("target_asset_ids")
+                targets = {aid for aid in wanted if isinstance(aid, str)} if isinstance(wanted, list) else set()
+                steps.append({
+                    "agent": s["agent"],
+                    "instruction": str(s.get("instruction") or fallback_message),
+                    "targets": targets,
+                })
+    if not steps and decision.get("agent") in AGENT_NAMES:
+        wanted = decision.get("target_asset_ids")
+        targets = {aid for aid in wanted if isinstance(aid, str)} if isinstance(wanted, list) else set()
+        steps.append({
+            "agent": decision["agent"],
+            "instruction": str(decision.get("instruction") or fallback_message),
+            "targets": targets,
+        })
+    return steps
+
+
+@app.get("/api/chat")
+async def get_chat_history(run_id: str | None = None):
+    """Return persisted chat messages for a campaign run."""
+    if not run_id:
+        runs = store.list_runs()
+        if not runs:
+            return {"run_id": None, "messages": []}
+        run_id = runs[0]["run_id"]
+    if store.get_run(run_id) is None:
+        raise HTTPException(status_code=404, detail="unknown run_id")
+    return {"run_id": run_id, "messages": store.get_chat_messages(run_id)}
+
+
 @app.post("/api/chat")
 async def chat(body: ChatIn):
-    """Chat with the campaign. The critic acts as router: it answers questions
-    about the latest run directly, or routes content change/create requests to
-    exactly one agent (whose events + state updates are merged back).
-    """
+    """Chat with the campaign. Supports single-agent and chained multi-agent routing."""
     run_id, snapshot, decision = await _decide_chat_action(body)
-    if decision.get("action") == "route" and decision.get("agent") in AGENT_NAMES:
+    store.append_chat_message(run_id, "user", body.message)
+    steps = _extract_chat_steps(decision, body.message) if decision.get("action") == "route" else []
+    if steps:
         if snapshot.get("status") in ("queued", "running"):
             raise HTTPException(status_code=409, detail="Wait for the campaign to finish before editing it")
-        wanted = decision.get("target_asset_ids")
-        targets = {asset_id for asset_id in wanted if isinstance(asset_id, str)} if isinstance(wanted, list) else set()
-        return await _chat_route_agent(
-            run_id, snapshot, decision["agent"],
-            str(decision.get("instruction") or body.message),
-            str(decision.get("reply") or ""),
-            targets)
-    return {
-        "reply": str(decision.get("reply") or _CHAT_FALLBACK_ANSWER),
-        "action_taken": "answered",
-    }
+        all_events: list[dict] = []
+        last_result: dict = {}
+        current_snap = snapshot
+        for step in steps:
+            last_result = await _chat_route_agent(
+                run_id, current_snap, step["agent"], step["instruction"],
+                str(decision.get("reply") or ""), step["targets"],
+            )
+            all_events.extend(last_result.get("events") or [])
+            current_snap = store.get_snapshot(run_id) or current_snap
+        agents_run = [s["agent"] for s in steps]
+        reply_text = str(decision.get("reply") or last_result.get("reply") or "")
+        if len(steps) > 1 and not decision.get("reply"):
+            reply_text = f"Completed {len(steps)} agents: {', '.join(agents_run)}."
+        resp = {
+            "reply": reply_text,
+            "action_taken": "routed",
+            "agent": agents_run[-1],
+            "agents": agents_run,
+            "instruction": steps[-1]["instruction"],
+            "events": all_events,
+        }
+        store.append_chat_message(run_id, "assistant", resp["reply"], {
+            "routedTo": resp["agent"], "agents": agents_run, "events": all_events,
+        })
+        return resp
+    reply_text = str(decision.get("reply") or _CHAT_FALLBACK_ANSWER)
+    store.append_chat_message(run_id, "assistant", reply_text)
+    return {"reply": reply_text, "action_taken": "answered"}
 
 
 @app.post("/api/chat/stream")
 async def chat_stream(body: ChatIn):
-    """Streaming version of /api/chat (NDJSON) so the UI shows live agent activity."""
+    """Streaming version of /api/chat (NDJSON) supporting single and multi-agent steps."""
     run_id, snapshot, decision = await _decide_chat_action(body)
+    store.append_chat_message(run_id, "user", body.message)
+    steps = _extract_chat_steps(decision, body.message) if decision.get("action") == "route" else []
 
     async def gen():
-        if decision.get("action") != "route" or decision.get("agent") not in AGENT_NAMES:
+        if not steps:
+            reply_text = str(decision.get("reply") or _CHAT_FALLBACK_ANSWER)
+            store.append_chat_message(run_id, "assistant", reply_text)
             yield json.dumps({
                 "type": "done",
-                "result": {
-                    "reply": str(decision.get("reply") or _CHAT_FALLBACK_ANSWER),
-                    "action_taken": "answered",
-                },
+                "result": {"reply": reply_text, "action_taken": "answered"},
             }) + "\n"
             return
 
@@ -1220,36 +1311,55 @@ async def chat_stream(body: ChatIn):
             yield json.dumps({"type": "error", "detail": "Wait for the campaign to finish before editing it"}) + "\n"
             return
 
-        agent_name = decision["agent"]
-        instruction = str(decision.get("instruction") or body.message)
-        reply = str(decision.get("reply") or "")
-        wanted = decision.get("target_asset_ids")
-        targets = {asset_id for asset_id in wanted if isinstance(asset_id, str)} if isinstance(wanted, list) else set()
-
-        yield json.dumps({
-            "type": "routed",
-            "agent": agent_name,
-            "instruction": instruction,
-            "reply": reply,
-        }) + "\n"
-
-        node, state, config, q, mode, resolved_targets = await _prepare_chat_route(
-            run_id, snapshot, agent_name, instruction, targets
-        )
-        task = asyncio.create_task(node(state, config))
-        events: list[dict] = []
-        while not task.done() or not q.empty():
-            try:
-                evt = await asyncio.wait_for(q.get(), timeout=0.15)
-                events.append(evt)
-                yield json.dumps({"type": "event", "event": evt}, default=str) + "\n"
-            except asyncio.TimeoutError:
-                continue
+        all_events: list[dict] = []
+        last_result: dict = {}
+        current_snap = snapshot
         try:
-            updates = await task
-            result = _finalize_chat_route(
-                run_id, agent_name, instruction, reply, mode, resolved_targets, updates or {}, events
-            )
+            for step in steps:
+                agent_name = step["agent"]
+                instruction = step["instruction"]
+                reply = str(decision.get("reply") or "")
+                yield json.dumps({
+                    "type": "routed",
+                    "agent": agent_name,
+                    "instruction": instruction,
+                    "reply": reply,
+                }) + "\n"
+
+                node, state, config, q, mode, resolved_targets = await _prepare_chat_route(
+                    run_id, current_snap, agent_name, instruction, step["targets"]
+                )
+                task = asyncio.create_task(node(state, config))
+                step_events: list[dict] = []
+                while not task.done() or not q.empty():
+                    try:
+                        evt = await asyncio.wait_for(q.get(), timeout=0.15)
+                        step_events.append(evt)
+                        all_events.append(evt)
+                        yield json.dumps({"type": "event", "event": evt}, default=str) + "\n"
+                    except asyncio.TimeoutError:
+                        continue
+                updates = await task
+                last_result = _finalize_chat_route(
+                    run_id, agent_name, instruction, reply, mode, resolved_targets, updates or {}, step_events
+                )
+                current_snap = store.get_snapshot(run_id) or current_snap
+
+            agents_run = [s["agent"] for s in steps]
+            final_reply = str(decision.get("reply") or last_result.get("reply") or "")
+            if len(steps) > 1 and not decision.get("reply"):
+                final_reply = f"Completed {len(steps)} agents: {', '.join(agents_run)}."
+            result = {
+                "reply": final_reply,
+                "action_taken": "routed",
+                "agent": agents_run[-1],
+                "agents": agents_run,
+                "instruction": steps[-1]["instruction"],
+                "events": all_events,
+            }
+            store.append_chat_message(run_id, "assistant", final_reply, {
+                "routedTo": result["agent"], "agents": agents_run, "events": all_events,
+            })
             yield json.dumps({"type": "done", "result": result}, default=str) + "\n"
         except HTTPException as exc:
             yield json.dumps({"type": "error", "detail": exc.detail}) + "\n"
@@ -1257,3 +1367,65 @@ async def chat_stream(body: ChatIn):
             yield json.dumps({"type": "error", "detail": str(exc) or "Agent execution failed"}) + "\n"
 
     return StreamingResponse(gen(), media_type="application/x-ndjson")
+
+
+class RetryIn(BaseModel):
+    nodes: list[str] | None = None
+
+
+class AssetStatusIn(BaseModel):
+    status: str = Field(pattern="^(approved|escalated|draft)$")
+
+
+@app.post("/api/campaigns/{run_id}/retry-failed")
+async def retry_failed_nodes(run_id: str, body: RetryIn | None = None):
+    """Retry only failed nodes (or specified nodes) against the existing snapshot."""
+    snapshot = store.get_snapshot(run_id)
+    if snapshot is None:
+        raise HTTPException(status_code=404, detail="unknown run_id")
+    if snapshot.get("status") in ("queued", "running"):
+        raise HTTPException(status_code=409, detail="Wait for the campaign to finish first")
+    if body and body.nodes:
+        targets = [n for n in body.nodes if n in AGENT_NAMES]
+    else:
+        latest_state: dict[str, str] = {}
+        for e in store.get_events(run_id):
+            n = e.get("node")
+            if n in AGENT_NAMES and e.get("type") in ("node_started", "node_completed", "node_failed"):
+                latest_state[n] = e["type"]
+        targets = [n for n, t in latest_state.items() if t == "node_failed"]
+    if not targets:
+        return {"run_id": run_id, "retried_nodes": [], "events": []}
+    all_events: list[dict] = []
+    for agent_name in targets:
+        snap_now = store.get_snapshot(run_id) or snapshot
+        res = await _chat_route_agent(run_id, snap_now, agent_name, f"Retry {agent_name}", "", set())
+        all_events.extend(res.get("events") or [])
+    return {"run_id": run_id, "retried_nodes": targets, "events": all_events}
+
+
+@app.post("/api/campaigns/{run_id}/assets/{asset_id}/status")
+async def update_asset_status(run_id: str, asset_id: str, body: AssetStatusIn):
+    """Human-in-the-loop approval/escalation override for an asset."""
+    snapshot = store.get_snapshot(run_id)
+    if snapshot is None:
+        raise HTTPException(status_code=404, detail="unknown run_id")
+    found = False
+
+    def _apply(current: dict) -> dict:
+        nonlocal found
+        snap = dict(current)
+        updated_assets = []
+        for a in snap.get("assets") or []:
+            if a.get("id") == asset_id:
+                found = True
+                updated_assets.append({**a, "status": body.status})
+            else:
+                updated_assets.append(a)
+        snap["assets"] = updated_assets
+        return snap
+
+    store.update_snapshot(run_id, _apply)
+    if not found:
+        raise HTTPException(status_code=404, detail="unknown asset_id")
+    return {"run_id": run_id, "asset_id": asset_id, "status": body.status}

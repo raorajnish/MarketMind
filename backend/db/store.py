@@ -51,6 +51,15 @@ CREATE TABLE IF NOT EXISTS company_profile (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     profile_json TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS chat_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id TEXT NOT NULL,
+    role TEXT NOT NULL,
+    text TEXT NOT NULL,
+    meta_json TEXT NOT NULL DEFAULT '{}',
+    ts TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_chat_run ON chat_messages (run_id, id);
 """
 
 TERMINAL_STATUSES = ("completed", "failed")
@@ -330,3 +339,76 @@ class Store:
             "escalations": escalations,
             "status": status,
         }
+
+    # ---- chat history ---------------------------------------------------
+    def append_chat_message(
+        self, run_id: str, role: str, text: str, meta: dict | None = None
+    ) -> dict:
+        conn = self._ensure()
+        ts = utcnow()
+        meta_obj = meta or {}
+        with self._lock:
+            cur = conn.execute(
+                "INSERT INTO chat_messages (run_id, role, text, meta_json, ts) VALUES (?,?,?,?,?)",
+                (run_id, role, text, json.dumps(meta_obj), ts),
+            )
+            conn.commit()
+            msg_id = cur.lastrowid
+        return {"id": msg_id, "run_id": run_id, "role": role, "text": text, "meta": meta_obj, "ts": ts}
+
+    def get_chat_messages(self, run_id: str, limit: int = 200) -> list[dict]:
+        conn = self._ensure()
+        with self._lock:
+            rows = conn.execute(
+                "SELECT id, run_id, role, text, meta_json, ts FROM chat_messages"
+                " WHERE run_id=? ORDER BY id ASC LIMIT ?",
+                (run_id, limit),
+            ).fetchall()
+        return [
+            {
+                "id": r["id"],
+                "run_id": r["run_id"],
+                "role": r["role"],
+                "text": r["text"],
+                "meta": json.loads(r["meta_json"] or "{}"),
+                "ts": r["ts"],
+            }
+            for r in rows
+        ]
+
+
+class AsyncStore:
+    """Async facade over Store so callers can swap in aiosqlite/Postgres later."""
+
+    def __init__(self, store: Store):
+        self._store = store
+
+    async def aget_run(self, run_id: str) -> dict | None:
+        import asyncio
+        return await asyncio.to_thread(self._store.get_run, run_id)
+
+    async def aget_snapshot(self, run_id: str) -> dict | None:
+        import asyncio
+        return await asyncio.to_thread(self._store.get_snapshot, run_id)
+
+    async def asave_snapshot(self, run_id: str, snapshot: dict) -> None:
+        import asyncio
+        await asyncio.to_thread(self._store.save_snapshot, run_id, snapshot)
+
+    async def aupdate_snapshot(self, run_id: str, merge) -> None:
+        import asyncio
+        await asyncio.to_thread(self._store.update_snapshot, run_id, merge)
+
+    async def aappend_event(self, run_id: str, event: dict) -> int:
+        import asyncio
+        return await asyncio.to_thread(self._store.append_event, run_id, event)
+
+    async def aappend_chat_message(
+        self, run_id: str, role: str, text: str, meta: dict | None = None
+    ) -> dict:
+        import asyncio
+        return await asyncio.to_thread(self._store.append_chat_message, run_id, role, text, meta)
+
+    async def aget_chat_messages(self, run_id: str, limit: int = 200) -> list[dict]:
+        import asyncio
+        return await asyncio.to_thread(self._store.get_chat_messages, run_id, limit)

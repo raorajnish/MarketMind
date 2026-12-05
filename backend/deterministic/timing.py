@@ -40,6 +40,10 @@ _WEEKEND_MULT: dict[str, float] = {
 _REGION_MULT: dict[str, dict[str, float]] = {
     "IN": {"Instagram": 1.10, "LinkedIn": 0.90, "WhatsApp": 1.30, "Blog": 1.00},
     "US": {"Instagram": 1.00, "LinkedIn": 1.15, "WhatsApp": 0.60, "Blog": 1.10},
+    "UK": {"Instagram": 1.05, "LinkedIn": 1.15, "WhatsApp": 0.75, "Blog": 1.10},
+    "EU": {"Instagram": 1.05, "LinkedIn": 1.10, "WhatsApp": 0.85, "Blog": 1.10},
+    "MEA": {"Instagram": 1.15, "LinkedIn": 1.00, "WhatsApp": 1.25, "Blog": 0.95},
+    "APAC": {"Instagram": 1.10, "LinkedIn": 1.00, "WhatsApp": 1.15, "Blog": 1.00},
 }
 
 # (month, day, name, boost, window_days) cultural moments per region.

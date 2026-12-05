@@ -1,5 +1,6 @@
 import PublishingCalendar from '../components/PublishingCalendar';
 import { memo, useCallback, useMemo, useState } from 'react';
+import { api, apiBase } from '../api/client';
 import { Link, Navigate, useParams } from 'react-router-dom';
 import { BarList } from '@tremor/react';
 import { useCampaignEvents, useCampaignSnapshot } from '../hooks/useCampaign';
@@ -50,7 +51,16 @@ import { ShareButton } from '../components/ShareButton';
 
 /* ---------- main page ---------- */
 
-type Region = 'IN' | 'US';
+const REGION_LABELS: Record<string, string> = {
+  IN: 'India',
+  US: 'United States',
+  UK: 'United Kingdom',
+  EU: 'Europe',
+  MEA: 'Middle East & Africa',
+  APAC: 'APAC',
+};
+
+type Region = string;
 
 /** Stable dedupe key for assets arriving from snapshot or live events. */
 const liveAssetKey = (a: Pick<Asset, 'id' | 'version' | 'region'>) =>
@@ -163,7 +173,27 @@ function CampaignResults({ runId }: { runId: string }) {
   const status = liveStatus ?? data?.status ?? 'unknown';
   const isRunning = status === 'running';
   const isPending = isRunning || status === 'queued';
-  const regionName = region === 'IN' ? 'India' : 'United States';
+  const regionName = REGION_LABELS[region] ?? region;
+  const regionOptions = useMemo(() => {
+    const codes = new Set<string>(
+      Array.isArray(data?.brief?.regions) && data.brief.regions.length > 0
+        ? data.brief.regions
+        : ['IN', 'US'],
+    );
+    for (const a of data?.assets ?? []) {
+      if (a.region) codes.add(a.region);
+    }
+    return [...codes].map((code) => ({ value: code, label: REGION_LABELS[code] ?? code }));
+  }, [data?.brief?.regions, data?.assets]);
+
+  const approveAsset = useCallback(
+    async (assetId: string) => {
+      await api.updateAssetStatus(runId, assetId, 'approved');
+      setOpenAsset((prev) => (prev && prev.id === assetId ? { ...prev, status: 'approved' } : prev));
+      void refetch();
+    },
+    [runId, refetch],
+  );
   const dismissAsset = useCallback(() => setOpenAsset(null), []);
   const streamLabel = isRunning
     ? connected ? 'Receiving updates' : 'Reconnecting…'
@@ -225,6 +255,52 @@ function CampaignResults({ runId }: { runId: string }) {
   const summary = data?.package?.summary || textOf(assets.find(isSummary)?.content);
   const tone = assets.find((asset) => isTone(asset) && (!asset.region || asset.region === region));
 
+  const exportBundle = useCallback(
+    (format: 'md' | 'json') => {
+      if (!data) return;
+      const slug = (data.brief.product_name || 'campaign')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-|-$/g, '') || 'campaign';
+      let content = '';
+      let mime = 'application/json;charset=utf-8';
+      if (format === 'json') {
+        content = JSON.stringify({ ...data, assets, critiques }, null, 2);
+      } else {
+        mime = 'text/markdown;charset=utf-8';
+        const lines: string[] = [
+          `# ${data.brief.product_name || 'Campaign Report'}`,
+          '',
+          data.brief.description || '',
+          '',
+          `## Assets (${assets.length})`,
+        ];
+        for (const a of assets) {
+          lines.push('', `### ${assetTitle(a)} (${a.type}${a.region ? ` · ${a.region}` : ''} · ${a.status || 'draft'})`);
+          const txt = textOf(a.content);
+          if (txt) lines.push('', txt);
+          else lines.push('', '```json', JSON.stringify(a.content, null, 2), '```');
+        }
+        if (topKeywords.length > 0) {
+          lines.push('', '## Top Keywords', ...topKeywords.map((k) => `- ${k.name}: ${k.value}`));
+        }
+        if (summary) {
+          lines.push('', '## Campaign Summary', '', summary);
+        }
+        content = lines.join('\n');
+      }
+      const url = URL.createObjectURL(new Blob([content], { type: mime }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `marketmind-${slug}.${format}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1500);
+    },
+    [data, assets, critiques, topKeywords, summary],
+  );
+
   return (
     <main className="flex-1 bg-zinc-50 dark:bg-zinc-950">
       <div className="mx-auto max-w-7xl px-4 pb-20 pt-5 sm:px-6 sm:pt-8">
@@ -269,7 +345,20 @@ function CampaignResults({ runId }: { runId: string }) {
                     </span>
                   )}
                 </div>
-                <div className="flex flex-wrap items-center gap-3">
+                <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+                  <a
+                    href={`${apiBase}/api/campaigns/${encodeURIComponent(runId)}/export.pdf`}
+                    download
+                    className="inline-flex h-8 items-center rounded-lg border border-zinc-200 bg-white px-3 text-xs font-medium text-zinc-800 transition-colors hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100 dark:hover:bg-zinc-800"
+                  >
+                    Export PDF
+                  </a>
+                  <Button variant="secondary" size="sm" onClick={() => exportBundle('md')}>
+                    Export MD
+                  </Button>
+                  <Button variant="secondary" size="sm" onClick={() => exportBundle('json')}>
+                    Export JSON
+                  </Button>
                   <ShareButton runId={runId} />
                   <Link
                     to={`/run/${runId}/admin`}
@@ -317,7 +406,7 @@ function CampaignResults({ runId }: { runId: string }) {
 
             <div className="mt-5 grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-zinc-200 dark:bg-zinc-800 sm:grid-cols-4">
               <Stat className="min-w-0 bg-white dark:bg-zinc-900 p-4" label="Assets" value={assets.length} />
-              <Stat className="min-w-0 bg-white dark:bg-zinc-900 p-4" label="Markets" value="2" />
+              <Stat className="min-w-0 bg-white dark:bg-zinc-900 p-4" label="Markets" value={regionOptions.length} />
               <Stat className="min-w-0 bg-white dark:bg-zinc-900 p-4" label="Scheduled posts" value={timingGrid.length} />
               <Stat className="min-w-0 bg-white dark:bg-zinc-900 p-4" label="Top keyword" value={<span className="block truncate" title={topKeywords[0]?.name}>{topKeywords[0]?.name ?? '—'}</span>} />
             </div>
@@ -325,14 +414,10 @@ function CampaignResults({ runId }: { runId: string }) {
             <div className="mt-7 flex flex-wrap items-center justify-between gap-3">
               <span className="text-sm font-semibold text-zinc-700 dark:text-zinc-300">Market</span>
               <Tabs<Region>
-               
                 ariaLabel="Market"
                 value={region}
                 onChange={setRegion}
-                options={[
-                  { value: 'IN', label: 'India' },
-                  { value: 'US', label: 'United States' },
-                ]}
+                options={regionOptions}
               />
             </div>
             <Section
@@ -357,7 +442,12 @@ function CampaignResults({ runId }: { runId: string }) {
             </Section>
 
             {openAsset && (
-              <AssetModal asset={openAsset} creative={socialCreative(openAsset, assets)} onClose={dismissAsset} />
+              <AssetModal
+                asset={openAsset}
+                creative={socialCreative(openAsset, assets)}
+                onClose={dismissAsset}
+                onApprove={(id) => void approveAsset(id)}
+              />
             )}
 
             {/* QUALITY SCORES */}

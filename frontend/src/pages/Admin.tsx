@@ -17,7 +17,7 @@ import KeywordGraph from '../components/admin/KeywordGraph';
 import PublishingCalendar from '../components/PublishingCalendar';
 import MemoryPanel from '../components/admin/MemoryPanel';
 import { ModeBadge } from '../components/admin/ui';
-import { deriveMode, deriveNodeStates } from '../components/admin/nodes';
+import { deriveMode, deriveNodeStates, nodeLabel } from '../components/admin/nodes';
 
 export default function Admin() {
   const { id } = useParams<{ id: string }>();
@@ -32,7 +32,34 @@ function CampaignAdmin({ runId }: { runId: string }) {
   const [selectedNode, setSelectedNode] = useState<string | null>(null);
   const [liveStatus, setLiveStatus] = useState<string>();
   const [rerunning, setRerunning] = useState(false);
+  const [retryingFailed, setRetryingFailed] = useState(false);
   const [rerunError, setRerunError] = useState('');
+
+  async function retryFailed() {
+    if (retryingFailed) return;
+    setRetryingFailed(true);
+    setRerunError('');
+    try {
+      const res = await api.retryFailed(runId);
+      if (Array.isArray(res.events) && res.events.length > 0) {
+        setEvents((prev) => [...prev.slice(-(500 - res.events.length)), ...res.events]);
+      }
+      void refetch();
+    } catch (err) {
+      setRerunError(err instanceof Error ? err.message : 'Could not retry failed nodes.');
+    } finally {
+      setRetryingFailed(false);
+    }
+  }
+
+  async function approveAsset(assetId: string) {
+    try {
+      await api.updateAssetStatus(runId, assetId, 'approved');
+      void refetch();
+    } catch (err) {
+      setRerunError(err instanceof Error ? err.message : 'Could not approve asset.');
+    }
+  }
 
   async function rerun() {
     if (rerunning) return;
@@ -162,6 +189,11 @@ function CampaignAdmin({ runId }: { runId: string }) {
             <Button variant="secondary" size="sm" loading={refreshing} onClick={refetch}>
               Refresh
             </Button>
+            {terminal && failedCount > 0 && (
+              <Button variant="secondary" size="sm" loading={retryingFailed} onClick={() => void retryFailed()}>
+                Retry failed ({failedCount})
+              </Button>
+            )}
             {terminal && <Button size="sm" loading={rerunning} onClick={() => void rerun()}>Rerun campaign</Button>}
           </div>
         </div>
@@ -198,6 +230,8 @@ function CampaignAdmin({ runId }: { runId: string }) {
               onSelect={setSelectedNode}
             />
 
+            <TelemetryBar events={events} />
+
             <div className="grid grid-cols-1 gap-4 xl:grid-cols-5">
               <div className="xl:col-span-3">
                 <EventLog events={events} runId={runId} />
@@ -207,7 +241,11 @@ function CampaignAdmin({ runId }: { runId: string }) {
               </div>
             </div>
 
-            <CritiqueMatrix critiques={critiques} assets={snapshot.assets ?? []} />
+            <CritiqueMatrix
+              critiques={critiques}
+              assets={snapshot.assets ?? []}
+              onApprove={(id) => void approveAsset(id)}
+            />
             <DiffView assets={[...(snapshot.asset_history ?? []), ...(snapshot.assets ?? [])]} />
 
             <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]">
@@ -221,6 +259,69 @@ function CampaignAdmin({ runId }: { runId: string }) {
             <MemoryPanel snapshot={snapshot} />
           </>
         )}
+      </div>
+    </div>
+  );
+}
+
+function TelemetryBar({ events }: { events: RunEvent[] }) {
+  const stats = useMemo(() => {
+    let tokensIn = 0;
+    let tokensOut = 0;
+    let llmCalls = 0;
+    let totalLatencyMs = 0;
+    let slowestNode = '';
+    let slowestMs = 0;
+    for (const e of events) {
+      const d = (e.data ?? {}) as Record<string, unknown>;
+      if (e.type === 'llm_called') {
+        llmCalls += 1;
+        if (typeof d.tokens_in === 'number') tokensIn += d.tokens_in;
+        if (typeof d.tokens_out === 'number') tokensOut += d.tokens_out;
+      }
+      if (e.type === 'node_completed' && typeof d.latency_ms === 'number') {
+        totalLatencyMs += d.latency_ms;
+        if (d.latency_ms > slowestMs && e.node) {
+          slowestMs = d.latency_ms;
+          slowestNode = e.node;
+        }
+      }
+    }
+    const totalTokens = tokensIn + tokensOut;
+    const estCost = (tokensIn * 0.0000008) + (tokensOut * 0.0000024);
+    return { tokensIn, tokensOut, totalTokens, llmCalls, totalLatencyMs, slowestNode, slowestMs, estCost };
+  }, [events]);
+
+  if (stats.llmCalls === 0 && stats.totalLatencyMs === 0) return null;
+
+  return (
+    <div className="grid grid-cols-2 gap-2 rounded-2xl border border-zinc-200 bg-white p-3 text-xs dark:border-zinc-800 dark:bg-zinc-950 sm:grid-cols-4">
+      <div className="rounded-xl bg-zinc-50 px-3 py-2 dark:bg-white/[0.03]">
+        <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">Total tokens</div>
+        <div className="mt-0.5 font-mono text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+          {stats.totalTokens.toLocaleString()}
+          <span className="ml-1.5 text-[10px] font-normal text-zinc-500">
+            ({stats.tokensIn.toLocaleString()} in · {stats.tokensOut.toLocaleString()} out)
+          </span>
+        </div>
+      </div>
+      <div className="rounded-xl bg-zinc-50 px-3 py-2 dark:bg-white/[0.03]">
+        <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">LLM calls · Est. cost</div>
+        <div className="mt-0.5 font-mono text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+          {stats.llmCalls} calls · ~${stats.estCost.toFixed(4)}
+        </div>
+      </div>
+      <div className="rounded-xl bg-zinc-50 px-3 py-2 dark:bg-white/[0.03]">
+        <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">Total node time</div>
+        <div className="mt-0.5 font-mono text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+          {(stats.totalLatencyMs / 1000).toFixed(1)}s
+        </div>
+      </div>
+      <div className="rounded-xl bg-zinc-50 px-3 py-2 dark:bg-white/[0.03]">
+        <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-500">Slowest node</div>
+        <div className="mt-0.5 truncate font-mono text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+          {stats.slowestNode ? `${nodeLabel(stats.slowestNode)} (${(stats.slowestMs / 1000).toFixed(1)}s)` : '—'}
+        </div>
       </div>
     </div>
   );

@@ -381,7 +381,17 @@ export function AssetFullView({ asset, creative }: { asset: Asset; creative?: As
   );
 }
 
-export function AssetModal({ asset, creative, onClose }: { asset: Asset; creative?: Asset; onClose: () => void }) {
+export function AssetModal({
+  asset,
+  creative,
+  onClose,
+  onApprove,
+}: {
+  asset: Asset;
+  creative?: Asset;
+  onClose: () => void;
+  onApprove?: (assetId: string) => void;
+}) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);
@@ -421,6 +431,15 @@ export function AssetModal({ asset, creative, onClose }: { asset: Asset; creativ
               <Badge variant={statusVariant(asset.status)}>
                 {asset.status || 'draft'}
               </Badge>
+              {onApprove && asset.status !== 'approved' && (
+                <button
+                  type="button"
+                  onClick={() => onApprove(asset.id)}
+                  className="rounded-md border border-emerald-500/35 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 transition-colors hover:bg-emerald-500/20 dark:text-emerald-300"
+                >
+                  Approve asset
+                </button>
+              )}
             </div>
           </div>
           <button

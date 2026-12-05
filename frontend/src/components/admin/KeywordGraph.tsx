@@ -112,7 +112,7 @@ function layoutGraph(
 
   // Label placement: greedy, highest PageRank first. Eight candidate slots
   // around each node; a label is skipped entirely rather than overlapping.
-  const labelCount = Math.min(MAX_LABELS, sorted.length > 50 ? 10 : MAX_LABELS);
+  const labelCount = Math.min(sorted.length, sorted.length > 50 ? 10 : MAX_LABELS);
   const labels = new Map<string, LabelBox>();
   const placedBoxes: { x0: number; y0: number; x1: number; y1: number }[] = [];
   const overlaps = (b: { x0: number; y0: number; x1: number; y1: number }) =>

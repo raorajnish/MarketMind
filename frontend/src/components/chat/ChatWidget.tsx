@@ -14,6 +14,7 @@ interface ChatMessage {
   text: string;
   /** Shown as a small "critic → {agent}" pill above an assistant reply. */
   routedTo?: string;
+  agents?: string[];
   instruction?: string;
   events?: RunEvent[];
   error?: boolean;
@@ -44,6 +45,35 @@ export function ChatWidget() {
 
   const runMatch = useMatch('/run/:id/*');
   const runId = runMatch?.params.id;
+
+  // Load persisted chat history whenever runId changes.
+  useEffect(() => {
+    let cancelled = false;
+    chatApi
+      .history(runId)
+      .then((res) => {
+        if (cancelled) return;
+        if (Array.isArray(res.messages) && res.messages.length > 0) {
+          const loaded: ChatMessage[] = res.messages.map((m) => ({
+            id: idRef.current++,
+            role: m.role,
+            text: m.text,
+            routedTo: m.meta?.routedTo,
+            agents: m.meta?.agents,
+            events: m.meta?.events,
+          }));
+          setMessages([GREETING, ...loaded]);
+        } else {
+          setMessages([GREETING]);
+        }
+      })
+      .catch(() => {
+        /* ignore if offline */
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [runId]);
 
   // Focus the input whenever the panel opens; blur descendant focus on close
   // so aria-hidden on #chat-panel never blocks focus.
@@ -125,6 +155,7 @@ export function ChatWidget() {
           text: res.reply || 'Done — no further details.',
           routedTo:
             res.action_taken === 'routed' ? res.agent || 'agent' : undefined,
+          agents: res.agents,
           instruction: res.instruction,
           events: res.events,
         },
@@ -234,11 +265,18 @@ export function ChatWidget() {
             ) : (
               <div key={m.id} className="flex justify-start">
                 <div className="max-w-[86%] space-y-1.5">
-                  {m.routedTo && (
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-emerald-800 ring-1 ring-inset ring-emerald-500/25 backdrop-blur-md dark:bg-emerald-500/20 dark:text-emerald-300 dark:ring-emerald-400/30">
-                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400" aria-hidden />
-                      critic → {nodeLabel(m.routedTo)}
-                    </span>
+                  {(m.agents?.length ? m.agents : m.routedTo ? [m.routedTo] : []).length > 0 && (
+                    <div className="flex flex-wrap gap-1">
+                      {(m.agents?.length ? m.agents : [m.routedTo!]).map((ag, idx) => (
+                        <span
+                          key={`${ag}-${idx}`}
+                          className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-emerald-800 ring-1 ring-inset ring-emerald-500/25 backdrop-blur-md dark:bg-emerald-500/20 dark:text-emerald-300 dark:ring-emerald-400/30"
+                        >
+                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 dark:bg-emerald-400" aria-hidden />
+                          critic → {nodeLabel(ag)}
+                        </span>
+                      ))}
+                    </div>
                   )}
                   <div
                     className={cx(

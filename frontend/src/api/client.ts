@@ -8,6 +8,7 @@ import type {
   ConnectionTestResult,
   CreateKeyRequest,
   KeyVaultEntry,
+  PersistedChatMessage,
   ProviderInfo,
   ProviderModelsResponse,
   RunSummary,
@@ -107,6 +108,30 @@ export const api = {
 
   getHistory(): Promise<RunSummary[]> {
     return request('/api/campaigns');
+  },
+
+  retryFailed(
+    id: string,
+    nodes?: string[],
+  ): Promise<{ run_id: string; retried_nodes: string[]; events: import('./types').RunEvent[] }> {
+    return request(`/api/campaigns/${encodeURIComponent(id)}/retry-failed`, {
+      method: 'POST',
+      body: JSON.stringify(nodes ? { nodes } : {}),
+    });
+  },
+
+  updateAssetStatus(
+    runId: string,
+    assetId: string,
+    status: 'approved' | 'escalated' | 'draft',
+  ): Promise<{ run_id: string; asset_id: string; status: string }> {
+    return request(
+      `/api/campaigns/${encodeURIComponent(runId)}/assets/${encodeURIComponent(assetId)}/status`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ status }),
+      },
+    );
   },
 
   eventsUrl(id: string): string {
@@ -238,6 +263,10 @@ export const settingsApi = {
 };
 
 export const chatApi = {
+  history(run_id?: string): Promise<{ run_id: string | null; messages: PersistedChatMessage[] }> {
+    const q = run_id ? `?run_id=${encodeURIComponent(run_id)}` : '';
+    return request(`/api/chat${q}`);
+  },
   /**
    * Campaign assistant. Throws when the chat backend is unavailable or
    * errors; callers must show a friendly inline error instead of crashing.

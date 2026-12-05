@@ -11,11 +11,12 @@ import { Header } from './components/layout/Header';
 import { ChatWidget } from './components/chat/ChatWidget';
 import RunToasts from './components/RunToasts';
 import { ThemeProvider } from './lib/theme';
-import Home from './pages/Home';
-import Client from './pages/Client';
-import Settings from './pages/Settings';
-import Share, { ShareTopBar } from './pages/Share';
+import { ShareTopBar } from './pages/Share';
 
+const Home = lazy(() => import('./pages/Home'));
+const Client = lazy(() => import('./pages/Client'));
+const Settings = lazy(() => import('./pages/Settings'));
+const Share = lazy(() => import('./pages/Share'));
 const Admin = lazy(() => import('./pages/Admin'));
 
 function AdminFallback() {
@@ -42,21 +43,16 @@ function Shell() {
   return (
     <div className="flex min-h-full flex-col">
       {isShare ? <ShareTopBar /> : <Header />}
-      <Routes>
-        <Route path="/" element={<Home />} />
-        <Route path="/settings" element={<Settings />} />
-        <Route
-          path="/run/:id/admin"
-          element={
-            <Suspense fallback={<AdminFallback />}>
-              <Admin />
-            </Suspense>
-          }
-        />
-        <Route path="/run/:id/client" element={<Client />} />
-        <Route path="/share/:token" element={<Share />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+      <Suspense fallback={<AdminFallback />}>
+        <Routes>
+          <Route path="/" element={<Home />} />
+          <Route path="/settings" element={<Settings />} />
+          <Route path="/run/:id/admin" element={<Admin />} />
+          <Route path="/run/:id/client" element={<Client />} />
+          <Route path="/share/:token" element={<Share />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Suspense>
       {!isShare && <ChatWidget />}
       {!isShare && <RunToasts />}
     </div>
